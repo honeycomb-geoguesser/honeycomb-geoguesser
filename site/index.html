@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,700;12..96,800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=9">
+<link rel="stylesheet" href="app.css?v=10">
 <style>
 .modes{border:0; padding:0; margin:0 0 18px; min-width:0}
 .modes legend{font-size:.9rem; color:var(--muted); margin-bottom:6px; padding:0}
@@ -105,6 +105,15 @@ body::before{content:""; position:fixed; inset:0; z-index:-1;
     <button class="btn map-toggle" id="mapToggle">Open map</button>
     <button class="btn guess-btn" id="guessBtn" disabled>Pin it on Sota7</button>
   </div>
+    <aside class="controls-key" aria-label="Controls">
+    <h2>Controls</h2>
+    <dl>
+      <div><dt>Scroll</dt><dd>Zoom in and out</dd></div>
+      <div><dt>Left-click</dt><dd>Place your pin</dd></div>
+      <div><dt>Left-click + drag</dt><dd>Move around the map</dd></div>
+      <div><dt>Enter</dt><dd>Confirm your guess</dd></div>
+    </dl>
+  </aside>
 
   <div class="result hidden" id="result">
     <div id="resultMap"></div>
@@ -147,7 +156,7 @@ body::before{content:""; position:fixed; inset:0; z-index:-1;
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
-<script src="mapview.js?v=3"></script>
+<script src="mapview.js?v=4"></script>
 <script>
 const C=window.PINIT_CONFIG||{};
 const $=id=>document.getElementById(id);
@@ -429,7 +438,7 @@ async function submitGuess(timedOut){
   const pts=[];
   if(game.guess) pts.push(game.guess);
   if(actual) pts.push(actual);
-  resultMap.setMarkers([...(game.guess?[{...game.guess,kind:'guess'}]:[]),...(actual?[{...actual,kind:'actual'}]:[])], game.guess&&actual?[game.guess,actual]:null);
+  resultMap.setMarkers([...(game.guess?[{...game.guess,kind:'guess',label:'Your Guess'}]:[]),...(actual?[{...actual,kind:'actual',label:'Correct Location'}]:[])], game.guess&&actual?[game.guess,actual]:null);
   requestAnimationFrame(()=>resultMap.fitTo(pts,pts.length>1?90:200));
   $('nextBtn').focus();
 }
