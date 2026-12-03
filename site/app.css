@@ -63,6 +63,10 @@ img{max-width:100%}
 .marker::after{content:""; position:absolute; inset:7px; border-radius:50%; background:#273543}
 .marker.guess{background:var(--pin)}
 .marker.actual{background:var(--actual)}
+.marker-label{position:absolute; transform:translate(-50%,calc(-100% - 34px)); white-space:nowrap; padding:.2em .65em; border-radius:999px; font-size:.85rem; font-weight:700; color:#273543; box-shadow:0 2px 8px rgba(0,0,0,.35); pointer-events:none}
+.marker-label.below{transform:translate(-50%,12px)}
+.marker-label.guess{background:var(--pin)}
+.marker-label.actual{background:var(--actual)}
 .mv-zoom{position:absolute; right:8px; top:8px; display:flex; flex-direction:column; gap:4px; z-index:2}
 .mv-zoom button{width:32px; height:32px; border-radius:8px; border:0; background:rgba(39,53,67,.85); color:#fff; font-size:18px; font-weight:700; cursor:pointer; line-height:1}
 
@@ -85,10 +89,22 @@ img{max-width:100%}
 .quit{background:rgba(39,53,67,.82); color:#fff; border:0; border-radius:999px; padding:.4em 1em; cursor:pointer; font-weight:500}
 
 .guesser{position:absolute; left:50%; top:calc(50% + 28px); transform:translate(-50%,-50%); display:flex; flex-direction:column; gap:10px; align-items:stretch; width:auto; z-index:3}
-.guesser .mv{height:calc(100vh - 190px); height:calc(100dvh - 190px); width:min(calc(100vw - 32px), calc((100dvh - 190px) * 1.6)); border-radius:14px; box-shadow:0 10px 40px rgba(0,0,0,.5)}
+.guesser .mv{height:calc(100vh - 190px); height:calc(100dvh - 190px); width:min(calc(100vw - 440px), calc((100dvh - 190px) * 1.6)); border-radius:14px; box-shadow:0 10px 40px rgba(0,0,0,.5)}
 .guess-btn{width:100%; padding:.85em; font-size:1.05rem; background:var(--pin); color:#273543}
 .map-toggle{display:none}
+/* Controls key (desktop, while guessing) */
+.controls-key{position:absolute; right:20px; top:50%; transform:translateY(-50%); width:190px; background:rgba(39,53,67,.9); border:1px solid var(--line); border-radius:14px; padding:14px 16px; z-index:3; font-size:.9rem}
+.controls-key h2{font-size:.8rem; font-weight:700; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:0 0 10px}
+.controls-key dl{margin:0; display:grid; gap:10px}
+.controls-key dt{font-weight:700; color:#fff}
+.controls-key dd{margin:0; color:var(--muted)}
+.guesser.away ~ .controls-key{display:none}
+@media (max-width:900px){
+  .controls-key{display:none}
+  .guesser .mv{width:min(calc(100vw - 32px), calc((100dvh - 190px) * 1.6))}
+}
 @media (hover:none), (pointer:coarse){
+  .controls-key{display:none}
   .guesser{left:12px; right:12px; width:auto; top:auto; transform:none; bottom:calc(12px + env(safe-area-inset-bottom,0px))}
   .guesser .mv{display:none; width:100%; max-width:none; aspect-ratio:auto; height:calc(100vh - 230px); height:calc(100dvh - 230px); opacity:1}
   .hud{z-index:4; padding:10px 12px; gap:8px}
