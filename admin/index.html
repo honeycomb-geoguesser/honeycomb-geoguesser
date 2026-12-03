@@ -14,7 +14,9 @@
 .mode-row{display:grid; grid-template-columns:minmax(120px,1.4fr) minmax(90px,1fr) minmax(90px,1fr) auto; gap:10px; align-items:end; padding:10px 0; border-top:1px solid var(--line)}
 .mode-row:first-child{border-top:0}
 @media (max-width:560px){.mode-row{grid-template-columns:1fr 1fr}}
-</style>
+.imp-issues{margin:.6em 0 0; padding-left:1.2em; color:var(--muted); font-size:.9rem; max-height:180px; overflow:auto}
+.imp-bar{height:8px; border-radius:999px; background:var(--line); overflow:hidden; margin-top:12px}
+.imp-bar div{height:100%; width:0; background:var(--accent); transition:width .2s}</style>
 </head>
 <body>
 <main class="wrap">
@@ -77,6 +79,21 @@
       </div>
     </section>
 
+        <section class="panel" id="importPanel">
+      <h2>Bulk import locations</h2>
+      <p>Choose a spreadsheet (CSV with <code>file</code>, <code>x</code> and <code>y</code> columns, and optionally <code>region</code>) and the matching screenshots. Pins are previewed on the map above before anything is saved. Locations already imported are skipped, so it’s safe to run again.</p>
+      <div class="addactions">
+        <span class="btn ghost small filebtn">Choose CSV<input type="file" id="impCsv" accept=".csv,text/csv,text/plain"></span>
+        <span class="btn ghost small filebtn">Choose screenshots<input type="file" id="impImgs" accept="image/png,image/jpeg,image/webp" multiple></span>
+      </div>
+      <p class="muted" id="impStatus" style="margin:.8em 0 0"></p>
+      <ul class="imp-issues" id="impIssues"></ul>
+      <div class="addactions">
+        <button class="btn" id="impGo" type="button" disabled>Import locations</button>
+        <button class="btn ghost hidden" id="impClear" type="button">Clear preview</button>
+      </div>
+      <div class="imp-bar hidden" id="impBar"><div id="impFill"></div></div>
+    </section>
     <section class="panel" id="addPanel">
       <h2 id="addTitle">Add a location</h2>
       <p id="addHelp">Choose a screenshot, then click the exact spot on the map where it was taken.</p>
@@ -271,7 +288,87 @@ $('saveModes').onclick=async()=>{
   if(error) toast(errMsg(error)); else { toast('Speeds saved'); loadSettings() }
 };
 
-/* ---------- Locations ---------- */
+/* ---------- Bulk import ---------- */
+let impRows=[], impFiles=new Map();
+function parseCsv(text){
+  const lines=text.replace(/^\uFEFF/,'').split(/\r?\n/).filter(l=>l.trim());
+  if(lines.length<2) throw new Error('The CSV has no rows.');
+  const d=lines[0].includes(';')?';':(lines[0].includes('\t')?'\t':',');
+  const head=lines[0].split(d).map(h=>h.trim().toLowerCase());
+  const col=n=>head.indexOf(n);
+  const fi=col('file')>=0?col('file'):col('filename'), xi=col('x'), yi=col('y'), ri=col('region');
+  if(fi<0||xi<0||yi<0) throw new Error('The CSV needs columns named file, x and y.');
+  return lines.slice(1).map((l,n)=>{const c=l.split(d).map(v=>v.trim());
+    return {line:n+2, file:c[fi], x:parseFloat(c[xi].replace(',','.')), y:parseFloat(c[yi].replace(',','.')), region:ri>=0?(c[ri]||null):null}});
+}
+function impCheck(){
+  const issues=[], have=new Set(locations.map(l=>(l.source_name||'').toLowerCase()));
+  let ready=[], skipped=0;
+  for(const r of impRows){
+    if(!r.file){ issues.push(`Row ${r.line}: no file name`); continue }
+    if(!(r.x>=0&&r.x<=1&&r.y>=0&&r.y<=1)){ issues.push(`${r.file}: x and y must be between 0 and 1`); continue }
+    if(have.has(r.file.toLowerCase())){ skipped++; continue }
+    if(impFiles.size&&!impFiles.has(r.file.toLowerCase())){ issues.push(`${r.file}: no matching screenshot chosen`); continue }
+    ready.push(r);
+  }
+  const names=new Set(impRows.map(r=>(r.file||'').toLowerCase()));
+  const extra=[...impFiles.keys()].filter(k=>!names.has(k));
+  if(extra.length) issues.push(`${extra.length} screenshot${extra.length===1?'':'s'} not in the CSV (ignored): ${extra.slice(0,5).join(', ')}${extra.length>5?'…':''}`);
+  $('impIssues').innerHTML=''; for(const t of issues){const li=document.createElement('li'); li.textContent=t; $('impIssues').appendChild(li)}
+  const parts=[`${impRows.length} rows in the CSV`, `${impFiles.size} screenshots chosen`];
+  if(skipped) parts.push(`${skipped} already imported`);
+  $('impStatus').textContent=parts.join(' · ')+(impRows.length?` · ${ready.length} ready to import. Their pins are shown in yellow on the map above.`:'');
+  $('impGo').disabled=!(ready.length&&impFiles.size);
+  $('impGo').textContent=`Import ${ready.length} location${ready.length===1?'':'s'}`;
+  $('impClear').classList.toggle('hidden',!impRows.length&&!impFiles.size);
+  if(adminMap){ adminMap.setMarkers(ready.map(r=>({x:r.x,y:r.y,kind:'guess'}))); adminMap.fit() }
+  return ready;
+}
+$('impCsv').onchange=async e=>{
+  const f=e.target.files[0]; e.target.value=''; if(!f) return;
+  try{ impRows=parseCsv(await f.text()) }
+  catch(err){ impRows=[]; toast(errMsg(err)) }
+  impCheck();
+};
+$('impImgs').onchange=e=>{
+  for(const f of e.target.files) impFiles.set(f.name.toLowerCase(),f);
+  e.target.value=''; impCheck();
+};
+$('impClear').onclick=()=>{ impRows=[]; impFiles=new Map(); $('impStatus').textContent=''; impCheck(); resetAdd() };
+async function shrinkShot(file){
+  // Screenshots wider than 1920px are resized, which saves storage and loads faster for players
+  try{
+    const bmp=await createImageBitmap(file); const MAX=1920;
+    if(bmp.width<=MAX){ bmp.close&&bmp.close(); return file }
+    const w=MAX, h=Math.round(bmp.height*MAX/bmp.width);
+    const c=document.createElement('canvas'); c.width=w; c.height=h;
+    c.getContext('2d').drawImage(bmp,0,0,w,h); bmp.close&&bmp.close();
+    const b=await new Promise(r=>c.toBlob(r,'image/jpeg',0.85));
+    return b?new File([b],file.name.replace(/\.\w+$/,'')+'.jpg',{type:'image/jpeg'}):file;
+  }catch{ return file }
+}
+$('impGo').onclick=async()=>{
+  const ready=impCheck(); if(!ready.length) return;
+  if(!confirm(`Import ${ready.length} locations? This uploads the screenshots and adds them to the game.`)) return;
+  $('impGo').disabled=true; $('impBar').classList.remove('hidden');
+  let done=0; const failed=[];
+  for(const r of ready){
+    $('impStatus').textContent=`Importing ${done+1} of ${ready.length}: ${r.file}`;
+    try{
+      const path=await upload('shots',await shrinkShot(impFiles.get(r.file.toLowerCase())));
+      const {error}=await sb.from('locations').insert({shot_path:path,x:r.x,y:r.y,source_name:r.file,region:r.region});
+      if(error){ sb.storage.from('pinit').remove([path]); throw error }
+    }catch(err){ failed.push(`${r.file}: ${errMsg(err)}`) }
+    done++; $('impFill').style.width=(done/ready.length*100)+'%';
+  }
+  await loadLocations();
+  impRows=impRows.filter(r=>failed.some(f=>f.startsWith(r.file+':')));
+  impCheck();
+  $('impStatus').textContent=`Imported ${ready.length-failed.length} of ${ready.length} locations.`+(failed.length?' The ones below failed; choose the CSV again to retry them.':'');
+  $('impIssues').innerHTML=''; for(const t of failed){const li=document.createElement('li'); li.textContent=t; $('impIssues').appendChild(li)}
+  setTimeout(()=>$('impBar').classList.add('hidden'),1500);
+};
+  /* ---------- Locations ---------- */
 async function loadLocations(){
   const {data}=await sb.from('locations').select('*').order('created_at');
   locations=data||[]; renderLocations();
@@ -283,7 +380,7 @@ function renderLocations(){
   locations.forEach((l,i)=>{
     const b=document.createElement('button'); b.type='button'; b.className='loc'; b.setAttribute('aria-pressed',String(!!editing&&editing.id===l.id));
     const im=document.createElement('img'); im.src=pub(l.shot_path); im.alt=''; im.loading='lazy';
-    const s=document.createElement('span'); s.textContent=`Location ${i+1}`;
+    const s=document.createElement('span'); s.textContent=l.region?`${i+1}. ${l.region}`:`Location ${i+1}`;
     b.append(im,s); b.onclick=()=>startEdit(l); list.appendChild(b);
   });
 }
