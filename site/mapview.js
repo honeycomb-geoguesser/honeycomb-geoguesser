@@ -63,7 +63,7 @@ class MapView{
   _scr(p){return {x:this.tx+p.x*this.W*this.s, y:this.ty+p.y*this.H*this.s}}
   _render(){
     this.stage.style.transform=`translate(${this.tx}px,${this.ty}px) scale(${this.s})`;
-    this.overlay.querySelectorAll('.marker').forEach(n=>n.remove());
+    this.overlay.querySelectorAll('.marker,.marker-label').forEach(n=>n.remove());
     this.svg.innerHTML='';
     if(this.line){
       const a=this._scr(this.line[0]), b=this._scr(this.line[1]);
@@ -72,11 +72,19 @@ class MapView{
       l.setAttribute('stroke','#ffffff'); l.setAttribute('stroke-width','3'); l.setAttribute('stroke-dasharray','8 7'); l.setAttribute('stroke-linecap','round');
       this.svg.appendChild(l);
     }
-    for(const m of this.markers){
-      const p=this._scr(m), d=document.createElement('div');
+    const pts=this.markers.map(m=>this._scr(m));
+    this.markers.forEach((m,i)=>{
+      const p=pts[i], d=document.createElement('div');
       d.className='marker '+m.kind; d.style.left=p.x+'px'; d.style.top=p.y+'px';
       this.overlay.appendChild(d);
-    }
+      if(m.label){
+        // Flip a label below its pin if another labelled pin is close by
+        const near=pts.some((q,j)=>j<i&&this.markers[j].label&&Math.abs(q.x-p.x)<150&&Math.abs(q.y-p.y)<50);
+        const t=document.createElement('div'); t.className='marker-label '+m.kind+(near?' below':'');
+        t.textContent=m.label; t.style.left=p.x+'px'; t.style.top=p.y+'px';
+        this.overlay.appendChild(t);
+      }
+    });
   }
   _down(e){
     if(e.button!==undefined && e.button!==0) return;
